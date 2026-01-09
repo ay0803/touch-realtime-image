@@ -17,22 +17,22 @@ console.log('Initializing Flipbook Prototype...');
 const CONFIG = {
     imageCount: 30, // More frames for flipbook
     physics: {
-        tension: 50,
-        friction: 10,
+        tension: 80, // Snappier response
+        friction: 6,  // Loose friction for "guing-guing" spin
         mass: 1
     },
-    sensitivity: 2.0, // Pixels to Frames ratio
-    autoPlaySpeed: 20.0 // Frames per second on hold
+    sensitivity: 15.0, // Extremely high sensitivity for "gentle touch"
+    autoPlaySpeed: 20.0
 };
 
 // --- Tweakpane ---
 const pane = new Pane({ title: 'Flipbook Config' });
 pane.addBinding(CONFIG, 'imageCount', { min: 2, max: 100, step: 1 });
-pane.addBinding(CONFIG, 'sensitivity', { min: 0.1, max: 10.0 });
+pane.addBinding(CONFIG, 'sensitivity', { min: 1.0, max: 50.0 }); // Extended range
 pane.addBinding(CONFIG, 'autoPlaySpeed', { min: 0, max: 100 });
 const fPhys = pane.addFolder({ title: 'Physics (Nurunu)' });
-fPhys.addBinding(CONFIG.physics, 'tension', { min: 1, max: 200 });
-fPhys.addBinding(CONFIG.physics, 'friction', { min: 1, max: 50 });
+fPhys.addBinding(CONFIG.physics, 'tension', { min: 10, max: 300 });
+fPhys.addBinding(CONFIG.physics, 'friction', { min: 1, max: 100 });
 fPhys.addBinding(CONFIG.physics, 'mass', { min: 0.1, max: 5 });
 
 // --- Three.js Setup ---
@@ -69,11 +69,20 @@ const loadImages = (count: number) => {
     textures.length = 0;
     loadedCount = 0;
 
+    // Determine base path based on source
+    // Vite serves /assets/... from src/assets/...
+    const basePath = CONFIG.source === 'generated' ? '/assets/generated/' : '/assets/images/';
+    console.log(`Loading ${count} images from ${CONFIG.source} (${basePath})...`);
+
     for (let i = 1; i <= count; i++) {
-        // Wrap around 100 images
-        const fileIdx = (i - 1) % 100 + 1;
+        // Wrap or just limit? The generated files are guaranteed sequential image_001...
+        // Default images are also image_001...
+        const fileIdx = i;
+        // Note: If we request more than available, backend list API would be better, 
+        // but for prototype let's assume existence or loop logic handled by user "imageCount" setting.
+
         const num = String(fileIdx).padStart(3, '0');
-        const path = `/assets/images/image_${num}.png`;
+        const path = `${basePath}image_${num}.png`;
 
         loader.load(path, (tex) => {
             // Store at correct index to maintain order
@@ -89,7 +98,10 @@ const loadImages = (count: number) => {
                 planeMesh.scale.x = 1;
                 planeMesh.scale.y = 1 / aspect;
             }
-        }, undefined, (err) => console.warn('Load err', err));
+        }, undefined, (err) => {
+            // console.warn(`Failed to load ${path}`, err);
+            // Squelch errors for missing frames if count > actual
+        });
     }
 };
 

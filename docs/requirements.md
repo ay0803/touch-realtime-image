@@ -43,7 +43,20 @@ Three.jsを使用したWebアプリケーション。iPhoneやiPadなどのタ�
 └── README.md
 ```
 
-## 5. アセット管理方針
-*   **シンプル構成**: `src/assets/images` にある画像をそのまま使用する。
-*   第2開発者（Python）は、このフォルダに対して直接、生成・加工・出力を行う。
+
+## 6. デプロイメント戦略 & GitHub Pages対応
+本プロジェクトは **Frontend (Static)** と **Backend (Python/AI)** に分かれています。GitHub Pagesは静的ホスティングのみ対応のため、以下の運用を行います。
+
+### A. 開発・生成モード (Localhost / GPU Server)
+*   **構成**: `Frontend (Vite)` + `Backend (FastAPI + GPU)`
+*   **用途**: ControlNetを使った画像生成、パラメータ調整。
+*   **場所**: ローカルPC (Mac) または GPUクラウド (RunPod等)。
+
+### B. 閲覧・公開モード (GitHub Pages)
+*   **構成**: `Frontend (Vite Build)` のみ
+*   **用途**: 生成済み画像の閲覧、フリップブック体験の共有。
+*   **手順**:
+    1.  開発モードで画像を生成し、`src/assets/images` に保存・コミットする。
+    2.  Frontendのみをビルドして GitHub Pages にデプロイする。
+    3.  ※ このモードでは「新規スケッチからの生成」は動作しません（閲覧専用）。
 

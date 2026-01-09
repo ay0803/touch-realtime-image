@@ -20,12 +20,14 @@ gen_ai_pipe = None
 app = FastAPI()
 
 # Config
-ORIGINAL_IMAGES_DIR = "src/assets/images"
+DEFAULT_IMAGES_DIR = "src/assets/images"
+GENERATED_IMAGES_DIR = "src/assets/generated"
 CACHE_DIR = "backend/cache"
 
-# Ensure cache dir exists
-if not os.path.exists(CACHE_DIR):
-    os.makedirs(CACHE_DIR)
+# Ensure output dirs exist
+for d in [DEFAULT_IMAGES_DIR, GENERATED_IMAGES_DIR, CACHE_DIR]:
+    if not os.path.exists(d):
+        os.makedirs(d)
 
 # CORS - Allow all for now, refine later
 app.add_middleware(
@@ -33,6 +35,8 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
 @app.on_event("startup")
 async def startup_event():
     global gen_ai_pipe
@@ -58,6 +62,12 @@ async def generate_images(
     if not gen_ai_pipe:
         raise HTTPException(status_code=503, detail="AI Model not loaded")
 
+    # Clear previous generated images?
+    # For now, let's just overwrite logic or clear dir.
+    # To keep it "Flipbook", we probably want to clean the directory first to avoid old frames mixing.
+    for f in os.listdir(GENERATED_IMAGES_DIR):
+        os.remove(os.path.join(GENERATED_IMAGES_DIR, f))
+
     # Save uploaded sketch temporarily
     sketch_path = f"backend/temp_sketch.png"
     with open(sketch_path, "wb") as buffer:
@@ -68,23 +78,18 @@ async def generate_images(
         from PIL import Image
         sketch_img = Image.open(sketch_path).convert("RGB")
         
-        # Enforce padding on input sketch too? 
-        # Ideally yes, but let's trust GenAI pipe or pre-process.
-        # GenAI pipe expects PIL.
-        
         frames = gen_ai_pipe.generate_flipbook(sketch_img, prompt, count)
         
-        # Save frames
+        # Save frames to GENERATED_IMAGES_DIR
         generated_files = []
         for i, frame in enumerate(frames):
             # Strict naming: image_001.png
             filename = f"image_{i+1:03d}.png"
-            # Overwrite assets? Yes, as per "Spirit" of the app.
-            path = os.path.join(ORIGINAL_IMAGES_DIR, filename)
+            path = os.path.join(GENERATED_IMAGES_DIR, filename)
             frame.save(path)
             generated_files.append(filename)
             
-        return {"message": "Generation Complete", "images": generated_files}
+        return {"message": "Generation Complete", "images": generated_files, "source": "generated"}
         
     except Exception as e:
         print(f"Generation Error: {e}")
@@ -96,17 +101,20 @@ async def root():
     return {"message": "Touch Realtime Image Backend API"}
 
 @app.get("/images")
-async def list_images():
-    """Returns a list of available image filenames."""
-    if not os.path.exists(ORIGINAL_IMAGES_DIR):
-         return []
+async def list_images(source: str = Query("default", regex="^(default|generated)$")):
+    """Returns a list of available image filenames from the specified source."""
+    target_dir = DEFAULT_IMAGES_DIR if source == "default" else GENERATED_IMAGES_DIR
     
-    files = sorted([f for f in os.listdir(ORIGINAL_IMAGES_DIR) if f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp'))])
+    if not os.path.exists(target_dir):
+         return {"images": []}
+    
+    files = sorted([f for f in os.listdir(target_dir) if f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp'))])
     return {"images": files}
 
 @app.get("/images/{filename}")
 async def get_image(
     filename: str, 
+    source: str = Query("default", regex="^(default|generated)$"),
     w: int = Query(None, description="Width"), 
     h: int = Query(None, description="Height"),
     q: int = Query(80, description="Quality (1-100)")
@@ -114,24 +122,24 @@ async def get_image(
     """
     Serves an image, optionally resized and converted to WebP.
     """
-    original_path = os.path.join(ORIGINAL_IMAGES_DIR, filename)
+    target_dir = DEFAULT_IMAGES_DIR if source == "default" else GENERATED_IMAGES_DIR
+    original_path = os.path.join(target_dir, filename)
     
     # Security check: prevent directory traversal
-    if ".." in filename or not os.path.abspath(original_path).startswith(os.path.abspath(ORIGINAL_IMAGES_DIR)):
+    if ".." in filename or not os.path.abspath(original_path).startswith(os.path.abspath(target_dir)):
         raise HTTPException(status_code=403, detail="Invalid filename")
 
     if not os.path.exists(original_path):
         raise HTTPException(status_code=404, detail="Image not found")
 
-    # If no resizing requested, return original (or maybe converted to WebP?)
-    # For now, if no params, return original.
+    # If no resizing requested, return original
     if w is None and h is None:
         return FileResponse(original_path)
 
     # Generate cache filename
-    # Format: {name}_{w}x{h}_q{q}.webp
+    # Format: {source}_{name}_{w}x{h}_q{q}.webp (Include source in cache key to avoid collisions if names match)
     name_only, _ = os.path.splitext(filename)
-    cache_filename = f"{name_only}_{w or 'orig'}x{h or 'orig'}_q{q}.webp"
+    cache_filename = f"{source}_{name_only}_{w or 'orig'}x{h or 'orig'}_q{q}.webp"
     cache_path = os.path.join(CACHE_DIR, cache_filename)
 
     # Serve from cache if exists
