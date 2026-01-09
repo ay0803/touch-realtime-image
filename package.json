@@ -1,0 +1,20 @@
+{
+    "name": "touch-realtime-image",
+    "private": true,
+    "version": "0.0.0",
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "tsc && vite build",
+        "preview": "vite preview"
+    },
+    "devDependencies": {
+        "@types/node": "^25.0.3",
+        "typescript": "^5.2.2",
+        "vite": "^5.0.8"
+    },
+    "dependencies": {
+        "three": "^0.170.0",
+        "tweakpane": "^4.0.1"
+    }
+}

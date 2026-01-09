@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+pillow
+python-multipart
+torch
+diffusers
+transformers
+accelerate
+opencv-python
+scipy
+safetensors
